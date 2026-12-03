@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vitrina 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: instrumento de estudio, callado; la escena manda.
+   IDEA: vitrina de acrílico en un estudio blanco, con la ficha técnica pegada en la esquina.
+   PICTURE: la foto convertida en volumen, a pantalla completa.
+   COLOUR and TYPE: gris estudio #dfe1e3, tinta #1d1f22, acento rojo cereza #b3262e; Instrument Sans.
+   LAYOUT: lienzo completo, ficha de controles arriba a la izquierda, barra de acciones abajo. */
+:root{--bg:#dfe1e3;--ink:#1d1f22;--mute:#6b7076;--panel:rgba(244,245,246,.82);--line:rgba(29,31,34,.14);--acc:#b3262e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:13px/1.4 "Instrument Sans",system-ui,-apple-system,sans-serif}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.panel{position:fixed;top:14px;left:14px;width:250px;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:4px;padding:10px 12px 8px;transition:opacity .3s}
+.panel h1{font-size:13px;font-weight:600;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
+.panel h1 button{font:inherit;font-weight:500;background:none;border:0;color:var(--mute);cursor:pointer;padding:4px}
+.row{display:grid;grid-template-columns:64px 34px 1fr;align-items:center;gap:6px;height:26px}
+.row label{color:var(--ink)}
+.row output{color:var(--mute);font-variant-numeric:tabular-nums;text-align:right;font-size:12px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:26px;background:transparent;cursor:ew-resize;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:9px;background:linear-gradient(90deg,#9a9ea3 var(--p,50%),#d3d6d9 var(--p,50%));border-radius:1px}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:3px;height:15px;margin-top:-3px;background:var(--ink)}
+input[type=range]::-moz-range-track{height:9px;background:linear-gradient(90deg,#9a9ea3 var(--p,50%),#d3d6d9 var(--p,50%))}
+input[type=range]::-moz-range-thumb{width:3px;height:15px;border:0;border-radius:0;background:var(--ink)}
+input[type=range]:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sep{height:1px;background:var(--line);margin:6px 0}
+select{font:inherit;background:transparent;border:1px solid var(--line);border-radius:3px;padding:2px 4px;color:var(--ink)}
+.bar{position:fixed;left:14px;right:14px;bottom:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:none}.bar>*{pointer-events:auto}
+.bar button,.bar label.btn{font:500 13px/1 "Instrument Sans",system-ui,sans-serif;height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.bar button:hover,.bar label.btn:hover{background:#fff}
+.bar button:focus-visible,.bar label.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.bar .rec{color:#fff;background:var(--acc);border-color:var(--acc)}
+.bar input{display:none}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.rec .dot{background:#fff;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+.status{position:fixed;right:14px;top:14px;max-width:min(320px,50vw);text-align:right;color:var(--mute);font-size:12px}
+.status b{color:var(--ink);font-weight:500}
+.prog{height:2px;background:var(--line);margin-top:6px;overflow:hidden;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
+.drop{position:fixed;inset:10px;border:1.5px dashed var(--ink);border-radius:6px;display:none;align-items:center;justify-content:center;font-size:16px;background:rgba(223,225,227,.6);pointer-events:none}
+body.dragging .drop{display:flex}
+body.clean .panel,body.clean .bar,body.clean .status{opacity:0;pointer-events:none}
+.bar .only-touch{display:none}
+.restore{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px/1 "Instrument Sans",system-ui,sans-serif;display:none;cursor:pointer;opacity:.6}
+body.clean .restore{display:block}
+@media(max-width:820px),(pointer:coarse){
+ .bar .only-touch{display:inline-flex}
+ #fold{display:none}
+ .panel{top:auto;left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));bottom:calc(62px + env(safe-area-inset-bottom));width:auto;max-width:520px;margin:0 auto;max-height:46vh;overflow:auto;display:none;padding:8px 14px 10px}
+ body.sheet .panel{display:block}
+ .row{grid-template-columns:96px 40px 1fr;height:40px}
+ .row label{font-size:14px}
+ input[type=range]{height:40px}
+ select{font-size:16px}
+ .bar{left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:0 10px;pointer-events:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+ .bar::-webkit-scrollbar{display:none}
+ .bar button,.bar label.btn{flex:none;height:40px;font-size:14px}
+ .status{top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));max-width:none;text-align:left;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:10px;padding:8px 12px;transition:opacity .6s}
+ .status.fade{opacity:0;pointer-events:none}
+ .drop{display:none!important}
+}
+@media(prefers-reduced-motion:reduce){.rec .dot{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="panel" id="panel">
+  <h1>Vitrina 3D <button id="fold" aria-expanded="true">ocultar</button></h1>
+  <div id="rows"></div>
+  <div class="sep"></div>
+  <div class="row"><label for="dens">densidad</label><span></span>
+    <select id="dens"><option value="256">256 px</option><option value="384">384 px</option><option value="512">512 px</option><option value="768" selected>768 px</option><option value="1024">1024 px</option></select></div>
+  <div class="row"><label for="mov">movimiento</label><span></span>
+    <select id="mov"><option value="vaiven" selected>vaivén</option><option value="giro">giro</option><option value="quieto">quieto</option></select></div>
+</div>
+
+<div class="status" id="status"><b>Escena de muestra.</b> Abre o arrastra una foto tuya: se calcula su profundidad y se vuelve volumen.<div class="prog" id="prog"><i></i></div></div>
+
+<div class="bar">
+  <button id="bSheet" class="only-touch">Ajustes</button>
+  <label class="btn" title="JPG, PNG o WebP">Foto<input type="file" id="fPhoto" accept="image/*"></label>
+  <label class="btn" title="Mapa en grises: blanco = cerca">Mapa de profundidad<input type="file" id="fDepth" accept="image/*"></label>
+  <label class="btn" title="Gaussian splat .ply (por ejemplo, salida de SHARP)">Splat .ply<input type="file" id="fPly" accept=".ply"></label>
+  <button id="bBox">Vitrina: sí</button>
+  <button id="bFlip" hidden>Invertir splat</button>
+  <button id="bGyro" class="only-touch">Inclinar</button>
+  <button id="bPng">PNG</button>
+  <button id="bClean">Ocultar</button>
+  <button id="bRec"><span class="dot"></span>Grabar</button>
+</div>
+<div class="drop">Suelta tu foto o tu .ply</div>
+<button class="restore" id="bRestore" aria-label="Mostrar controles">UI</button>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+{
+const $ = s => document.querySelector(s);
+const statusEl = $('#status'), progEl = $('#prog');
+const say = (html, p) => { statusEl.innerHTML = html + '<div class="prog" id="prog"><i></i></div>'; statusEl.classList.remove('fade'); clearTimeout(say.t); if (p == null) say.t = setTimeout(() => statusEl.classList.add('fade'), 7000); const pr = $('#prog'); if (p == null) pr.style.display = 'none'; else { pr.style.display = 'block'; pr.firstChild.style.width = (p * 100).toFixed(0) + '%'; } };
+
+/* ---------- controles (como la ficha del post) ---------- */
+const P = [
+  ['cloud',  'nube',        0.4, 3,    1.15, 2],
+  ['depth',  'profundidad', 0,   2.5,  1.25, 2],
+  ['wave',   'ola',         0,   1,    0.25, 2],
+  ['aper',   'f/',          0,   1,    0.12, 2],
+  ['focus',  'foco',        0,   1,    0.45, 2],
+  ['decay',  'decay',       0,   1,    0.18, 2],
+  ['fall',   'caída',       0,   2,    0.8,  2],
+  ['rain',   'lluvia',      0,   1,    0.2,  2],
+  ['light',  'luz',         0,   1.5,  0.35, 2],
+  ['lang',   'ángulo luz',  0,   360,  40,   0],
+  ['haze',   'bruma',       0,   1,    0.08, 2],
+  ['tone',   'tono',        -1,  1,    0,    2],
+  ['cut',    'recorte',     0,   0.9,  0.12, 2],
+  ['spin',   'velocidad',   -1,  1,    0.15, 2],
+];
+const V = {};
+$('#rows').innerHTML = P.map(([k, l, mn, mx, d]) =>
+  `<div class="row"><label for="s_${k}">${l}</label><output id="o_${k}"></output><input type="range" id="s_${k}" min="${mn}" max="${mx}" step="${(mx - mn) / 200}" value="${d}"></div>`).join('');
+for (const [k, , mn, mx, , dec] of P) {
+  const s = $('#s_' + k), o = $('#o_' + k);
+  const upd = () => { V[k] = +s.value; o.textContent = V[k].toFixed(dec); s.style.setProperty('--p', ((V[k] - mn) / (mx - mn) * 100) + '%'); };
+  s.addEventListener('input', upd); upd();
+}
+$('#fold').onclick = e => { const r = $('#rows'), open = r.style.display !== 'none'; r.style.display = open ? 'none' : ''; e.target.textContent = open ? 'mostrar' : 'ocultar'; e.target.setAttribute('aria-expanded', !open); };
+
+/* ---------- escena ---------- */
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const BG = new THREE.Color('#dfe1e3');
+renderer.setClearColor(BG, 1);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
+camera.position.set(2.4, 0.75, 4.6);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.07; controls.minDistance = 1.2; controls.maxDistance = 14;
+
+/* vitrina de vidrio: caras con fresnel + aristas */
+const BOX = 2.7;
+const glassMat = side => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side,
+  uniforms: { uBg: { value: BG } },
+  vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    void main(){ vec4 w = modelMatrix*vec4(position,1.); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); vP = position; gl_Position = projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `varying vec3 vN; varying vec3 vV; varying vec3 vP;
+    void main(){ float f = pow(1. - abs(dot(normalize(vN), vV)), 2.5);
+      vec3 q = abs(vP)/${(BOX / 2).toFixed(3)}; float e = max(max(min(q.x,q.y), min(q.y,q.z)), min(q.x,q.z));
+      float rim = smoothstep(.975, 1., e);
+      float sheen = smoothstep(.2, .9, vP.y/${BOX.toFixed(2)} + .5) * .05;
+      gl_FragColor = vec4(vec3(.985,.99,1.), .05 + f*.38 + rim*.45 + sheen); }`
+});
+const boxGeo = new THREE.BoxGeometry(BOX, BOX, BOX);
+const glassBack = new THREE.Mesh(boxGeo, glassMat(THREE.BackSide)); glassBack.renderOrder = 0;
+const glassFront = new THREE.Mesh(boxGeo, glassMat(THREE.FrontSide)); glassFront.renderOrder = 3;
+const edges = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .55, depthWrite: false }));
+edges.renderOrder = 4;
+const shadowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); const r = g.createRadialGradient(128, 128, 10, 128, 128, 128); r.addColorStop(0, 'rgba(60,64,70,.28)'); r.addColorStop(1, 'rgba(60,64,70,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c); })();
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(BOX * 1.9, BOX * 1.9), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+shadow.rotation.x = -Math.PI / 2; shadow.position.y = -BOX / 2 - 0.002; shadow.renderOrder = -1;
+const vitrina = new THREE.Group(); vitrina.add(glassBack, glassFront, edges);
+scene.add(shadow, vitrina);
+
+/* partículas: la foto como volumen */
+const U = {
+  uWave: { value: 0 }, uTime: { value: 0 }, uCloud: { value: 1 }, uDepth: { value: 1 }, uAper: { value: .3 }, uFocus: { value: 4 },
+  uDecay: { value: .2 }, uFall: { value: .8 }, uRain: { value: .3 }, uLight: { value: .7 }, uLang: { value: .7 },
+  uHaze: { value: .2 }, uTone: { value: 0 }, uCut: { value: .1 }, uPx: { value: 500 }, uMaxPt: { value: 64 }, uBg: { value: BG }
+};
+const ptsMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, depthTest: true, uniforms: U,
+  vertexShader: `
+  attribute vec3 aColor; attribute vec4 aRand; attribute vec2 aGrad; attribute float aEdge, aSize, aAlpha, aFlag, aNear;
+  uniform float uWave,uTime,uCloud,uDepth,uAper,uFocus,uDecay,uFall,uRain,uLight,uLang,uHaze,uTone,uCut,uPx,uMaxPt; uniform vec3 uBg;
+  varying vec3 vCol; varying float vA; varying float vSoft;
+  void main(){
+    vec3 p = position; p.z *= uDepth;
+    if (aFlag < .5) p.z += sin(p.x*3.2 + p.y*1.7 - uTime*1.3)*uWave*.07;
+    vec3 col = aColor; float a = aAlpha; float size = aSize;
+    if (aFlag < .5) {
+      vec3 n = normalize(vec3(-aGrad.x*uDepth, -aGrad.y*uDepth, 1.));
+      vec3 L = normalize(vec3(cos(uLang), .6, sin(uLang)));
+      float diff = dot(n, L)*.5 + .5;
+      float spec = pow(max(dot(reflect(-L, n), vec3(0., 0., 1.)), 0.), 28.);
+      col = col*mix(1., .5 + diff, uLight) + spec*.3*uLight;
+      float keep = smoothstep(uCut, uCut + .03, aNear);
+      float score = aRand.y*.8 + (1. - aEdge)*.2;
+      if (score < uDecay) {
+        float t = fract(uTime*.06*(.6 + aRand.z) + aRand.x);
+        p.y += t*.06 - t*t*1.7*uFall;
+        p.x += sin(uTime*.7 + aRand.w*31. + p.y*3.)*.13*t;
+        p.z += cos(uTime*.6 + aRand.x*29. + p.y*2.)*.13*t;
+        a *= smoothstep(0., .06, t)*(1. - t)*smoothstep(uCut - .15, uCut, aNear);
+        size *= mix(1., .4, t);
+        col *= 1. - .35*t;
+      } else a *= keep;
+    } else {
+      float t = fract(uTime*.1*(.7 + aRand.z*.6) + aRand.x);
+      p.y = mix(1.3, -1.3, t);
+      a *= step(aRand.w, uRain)*smoothstep(0., .08, t)*smoothstep(1., .85, t);
+    }
+    col *= 1. + uTone*vec3(.07, .01, -.09);
+    float l = dot(col, vec3(.299, .587, .114));
+    col = mix(mix(col, vec3(l), uHaze*.45), uBg, uHaze*.4);
+    vec4 mv = modelViewMatrix*vec4(p, 1.);
+    float dist = -mv.z;
+    float coc = abs(dist - uFocus)*uAper;
+    float base = max(size*uCloud*uPx/dist*1.7, 1.);
+    float ps = clamp(base*(1. + coc*9.), 1., uMaxPt);
+    a *= clamp(base*base/(ps*ps), .025, 1.);
+    vSoft = clamp(coc*2.5, 0., 1.);
+    vCol = col; vA = a;
+    gl_PointSize = ps;
+    gl_Position = projectionMatrix*mv;
+  }`,
+  fragmentShader: `varying vec3 vCol; varying float vA; varying float vSoft;
+  void main(){ vec2 c = gl_PointCoord*2. - 1.; float r2 = dot(c, c); if (r2 > 1.) discard;
+    float g = mix(smoothstep(1., .45, r2), smoothstep(1., .55, sqrt(r2))*.8, vSoft);
+    float a = vA*g; if (a < .004) discard; gl_FragColor = vec4(vCol, a); }`
+});
+let points = null, sceneSize = [2, 1.5];
+const RAIN = 5000;
+
+function buildPoints(d) { // d: {pos, col, grad, edge, size, alpha, near, n}
+  const n = d.n, total = n + RAIN;
+  const key = new Float32Array(n); for (let i = 0; i < n; i++) key[i] = d.pos[i * 3 + 2];
+  const order = new Uint32Array(n).map((_, i) => i).sort((a, b) => key[a] - key[b]); // de atrás hacia adelante
+  const pos = new Float32Array(total * 3), col = new Float32Array(total * 3), rnd = new Float32Array(total * 4), grd = new Float32Array(total * 2);
+  const edge = new Float32Array(total), size = new Float32Array(total), alpha = new Float32Array(total), flag = new Float32Array(total), near = new Float32Array(total);
+  for (let j = 0; j < n; j++) {
+    const i = order[j];
+    pos.set(d.pos.subarray(i * 3, i * 3 + 3), j * 3); col.set(d.col.subarray(i * 3, i * 3 + 3), j * 3);
+    grd[j * 2] = d.grad[i * 2]; grd[j * 2 + 1] = d.grad[i * 2 + 1];
+    edge[j] = d.edge[i]; size[j] = d.size[i]; alpha[j] = d.alpha[i]; near[j] = d.near[i];
+  }
+  const cols = Array.from({ length: 3 }, () => [(Math.random() - .5) * 1.3, (Math.random() - .5) * .5]);
+  for (let j = n; j < total; j++) {
+    const c = cols[j % 3];
+    pos.set([c[0] + (Math.random() - .5) * .012, 0, c[1] + (Math.random() - .5) * .012], j * 3);
+    col.set([.32, .33, .35], j * 3); size[j] = .0032; alpha[j] = .45; flag[j] = 1; near[j] = 1;
+  }
+  for (let i = 0; i < total * 4; i++) rnd[i] = Math.random();
+  const g = new THREE.BufferGeometry();
+  const A = (name, arr, k) => g.setAttribute(name, new THREE.BufferAttribute(arr, k));
+  A('position', pos, 3); A('aColor', col, 3); A('aRand', rnd, 4); A('aGrad', grd, 2);
+  A('aEdge', edge, 1); A('aSize', size, 1); A('aAlpha', alpha, 1); A('aFlag', flag, 1); A('aNear', near, 1);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 3);
+  if (points) { scene.remove(points); points.geometry.dispose(); }
+  points = new THREE.Points(g, ptsMat); points.renderOrder = 1; points.frustumCulled = false;
+  scene.add(points);
+}
+
+/* foto + profundidad -> nube */
+let src = null; // {rgb: ImageData, depth: Float32Array|null, w, h}
+function fromImage(rgbData, depth, w, h) {
+  const asp = w / h, Wd = asp >= 1 ? 2 : 2 * asp, Hd = Wd / asp, du = Wd / w;
+  sceneSize = [Wd, Hd];
+  // normalizar profundidad con percentiles (robusto a extremos)
+  const s = Float32Array.from(depth).sort(), lo = s[Math.floor(s.length * .02)], hi = s[Math.floor(s.length * .98)] || lo + 1;
+  const dn = depth.map(v => Math.min(1, Math.max(0, (v - lo) / (hi - lo + 1e-6))));
+  const n = w * h, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), grad = new Float32Array(n * 2);
+  const edge = new Float32Array(n), size = new Float32Array(n).fill(du), alpha = new Float32Array(n).fill(1);
+  const Z = .9;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, d = dn[i];
+    const persp = 1 + (.5 - d) * .3;
+    size[i] = du * persp;
+    pos[i * 3] = ((x + .5 + (Math.random() - .5) * .6) / w - .5) * Wd * persp;
+    pos[i * 3 + 1] = (.5 - (y + .5 + (Math.random() - .5) * .6) / h) * Hd * persp;
+    pos[i * 3 + 2] = (d - .5) * Z;
+    col[i * 3] = rgbData[i * 4] / 255; col[i * 3 + 1] = rgbData[i * 4 + 1] / 255; col[i * 3 + 2] = rgbData[i * 4 + 2] / 255;
+    const dl = dn[y * w + Math.max(0, x - 1)], dr = dn[y * w + Math.min(w - 1, x + 1)];
+    const dt = dn[Math.max(0, y - 1) * w + x], db = dn[Math.min(h - 1, y + 1) * w + x];
+    const gx = (dr - dl) * Z / (2 * du), gy = (dt - db) * Z / (2 * du);
+    grad[i * 2] = gx; grad[i * 2 + 1] = gy;
+    edge[i] = Math.min(1, Math.max(0, (Math.hypot(gx, gy) - 1.5) / 8));
+  }
+  buildPoints({ n, pos, col, grad, edge, size, alpha, near: dn });
+}
+
+function blur(a, w, h, r) { // caja separable, suaviza ruido del mapa
+  const t = new Float32Array(a.length), o = new Float32Array(a.length);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, c = 0; for (let k = -r; k <= r; k++) { const xx = x + k; if (xx >= 0 && xx < w) { s += a[y * w + xx]; c++; } } t[y * w + x] = s / c; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, c = 0; for (let k = -r; k <= r; k++) { const yy = y + k; if (yy >= 0 && yy < h) { s += t[yy * w + x]; c++; } } o[y * w + x] = s / c; }
+  return o;
+}
+function resampleF(s, w, h) { // bilineal en flotante
+  const o = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(s.h - 1.001, Math.max(0, (y + .5) * s.h / h - .5)), y0 = Math.floor(sy), fy = sy - y0;
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(s.w - 1.001, Math.max(0, (x + .5) * s.w / w - .5)), x0 = Math.floor(sx), fx = sx - x0, i = y0 * s.w + x0;
+      o[y * w + x] = (s.f[i] * (1 - fx) + s.f[i + 1] * fx) * (1 - fy) + (s.f[i + s.w] * (1 - fx) + s.f[i + s.w + 1] * fx) * fy;
+    }
+  }
+  return o;
+}
+function crispDepth(d, w, h) { // quita píxeles voladores: en un borde cada punto va al plano cercano o al lejano
+  const o = Float32Array.from(d);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; let mn = 1e9, mx = -1e9;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const v = d[i + dy * w + dx]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    if (mx - mn > .035) o[i] = d[i] - mn < mx - d[i] ? mn : mx;
+  }
+  return o;
+}
+function sampleTo(img, w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; }
+function dims(iw, ih) { const N = +$('#dens').value, k = N / Math.max(iw, ih); return [Math.max(8, Math.round(iw * k)), Math.max(8, Math.round(ih * k))]; }
+
+function rebuild() {
+  if (!src || src.kind !== 'photo') return;
+  const [w, h] = dims(src.img.width, src.img.height);
+  const rgb = sampleTo(src.img, w, h);
+  let depth;
+  if (src.depthF) depth = crispDepth(crispDepth(blur(resampleF(src.depthF, w, h), w, h, 1), w, h), w, h);
+  else if (src.depthImg) { const d = sampleTo(src.depthImg, w, h); depth = new Float32Array(w * h); for (let i = 0; i < w * h; i++) depth[i] = d[i * 4] / 255; depth = crispDepth(crispDepth(blur(depth, w, h, 1), w, h), w, h); }
+  else depth = pseudoDepth(rgb, w, h);
+  fromImage(rgb, depth, w, h);
+}
+function pseudoDepth(rgb, w, h) { // sin modelo: luz + posición vertical + centro (aproximado)
+  const d = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, l = (rgb[i * 4] * .3 + rgb[i * 4 + 1] * .59 + rgb[i * 4 + 2] * .11) / 255; const cx = x / w - .5, cy = y / h - .5; d[i] = .45 * (y / h) + .35 * (1 - Math.hypot(cx, cy) * 1.6) + .2 * l; }
+  return blur(d, w, h, Math.max(2, Math.round(w / 60)));
+}
+
+/* modelo de profundidad en el navegador (Depth Anything V2) */
+let estimator = null, RawImageCls = null;
+async function getEstimator() {
+  if (estimator) return estimator;
+  const { pipeline, env, RawImage } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+  env.allowLocalModels = false; RawImageCls = RawImage;
+  const files = {};
+  const progress_callback = e => { if (e.status === 'progress' && e.total) { files[e.file] = [e.loaded, e.total]; const v = Object.values(files), L = v.reduce((s, x) => s + x[0], 0), T = v.reduce((s, x) => s + x[1], 0); say(`<b>Descargando modelo de profundidad</b> (solo la primera vez) · ${(L / 1048576).toFixed(0)} / ${(T / 1048576).toFixed(0)} MB`, L / T); } };
+  try { estimator = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'webgpu', dtype: 'fp32', progress_callback }); }
+  catch { estimator = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'wasm', dtype: 'q8', progress_callback }); }
+  return estimator;
+}
+async function depthFromModel(file, img) {
+  const est = await getEstimator();
+  say('<b>Calculando profundidad de tu foto…</b>', .95);
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  {
+    const out = await est(RawImageCls.fromCanvas(cv));
+    const pd = out.predicted_depth; // profundidad en punto flotante (sin escalones de 8 bits), cerca = mayor
+    const [ph, pw] = pd.dims.slice(-2), f = Float32Array.from(pd.data);
+    let mn = Infinity, mx = -Infinity; for (const v of f) { if (v < mn) mn = v; if (v > mx) mx = v; }
+    for (let i = 0; i < f.length; i++) f[i] = (f[i] - mn) / (mx - mn || 1);
+    return { w: pw, h: ph, f };
+  }
+}
+
+async function openPhoto(file) {
+  let img;
+  try { img = await createImageBitmap(file); } catch { say('<b>No pude leer esa imagen.</b> Si es HEIC, expórtala como JPG (o ábrela en Safari).'); return; }
+  src = { kind: 'photo', img, depthImg: null };
+  $('#bFlip').hidden = true;
+  rebuild(); frame(); // vista previa con profundidad aproximada mientras llega la real
+  say('<b>Vista previa con profundidad aproximada.</b> Preparando el modelo…', .02);
+  try {
+    src.depthF = await depthFromModel(file, img);
+    rebuild();
+    say(`<b>${file.name}</b> · profundidad real (Depth Anything V2). ${matchMedia('(pointer:coarse)').matches ? 'Arrastra para girar, pellizca para acercar.' : 'Gira con el mouse, rueda para acercar.'}`);
+  } catch (e) {
+    console.warn(e);
+    say('<b>Profundidad aproximada.</b> No se pudo cargar el modelo (¿sin internet?). Puedes subir tu propio mapa de profundidad.');
+  }
+}
+async function openDepth(file) {
+  if (!src || src.kind !== 'photo') { say('<b>Primero abre la foto</b>, después su mapa de profundidad.'); return; }
+  try { src.depthImg = await createImageBitmap(file); src.depthF = null; rebuild(); say('<b>Mapa de profundidad propio aplicado.</b> Blanco = cerca.'); } catch { say('<b>No pude leer ese mapa.</b>'); }
+}
+
+/* splats .ply (SHARP, Polycam, Scaniverse, Postshot…) */
+let flipY = true;
+function parsePLY(buf) {
+  const u8 = new Uint8Array(buf), txt = new TextDecoder().decode(u8.subarray(0, Math.min(u8.length, 65536)));
+  const he = txt.indexOf('end_header'); if (he < 0) throw new Error('PLY sin encabezado');
+  const headLen = new TextEncoder().encode(txt.slice(0, he + 10)).length + (txt[he + 10] === '\r' ? 2 : 1);
+  const lines = txt.slice(0, he).split(/\r?\n/);
+  if (!lines.some(l => l.startsWith('format binary_little_endian'))) throw new Error('Solo PLY binario little-endian');
+  const SZ = { char: 1, uchar: 1, int8: 1, uint8: 1, short: 2, ushort: 2, int16: 2, uint16: 2, int: 4, uint: 4, int32: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 };
+  let cur = null, els = [];
+  for (const l of lines) { const t = l.trim().split(/\s+/); if (t[0] === 'element') { cur = { name: t[1], count: +t[2], props: [] }; els.push(cur); } else if (t[0] === 'property' && cur) { if (t[1] === 'list') throw new Error('PLY con listas (malla), no splat'); cur.props.push({ type: t[1], name: t[2] }); } }
+  const v = els.find(e => e.name === 'vertex'); if (!v) throw new Error('PLY sin vértices');
+  let off = headLen; for (const e of els) { if (e === v) break; off += e.count * e.props.reduce((s, p) => s + SZ[p.type], 0); }
+  let o = 0; const map = {}; for (const p of v.props) { map[p.name] = { o, t: p.type }; o += SZ[p.type]; }
+  return { dv: new DataView(buf, off), count: v.count, stride: o, map };
+}
+function rd(dv, base, m) { if (!m) return null; const p = base + m.o; switch (m.t) { case 'float': case 'float32': return dv.getFloat32(p, true); case 'double': case 'float64': return dv.getFloat64(p, true); case 'uchar': case 'uint8': return dv.getUint8(p) / 255; default: return dv.getFloat32(p, true); } }
+function openPLY(buf) {
+  const { dv, count, stride, map } = parsePLY(buf);
+  const maxN = { 256: 200000, 384: 350000, 512: 550000, 768: 900000, 1024: 1400000 }[$('#dens').value];
+  const step = Math.max(1, count / maxN), C0 = .28209479;
+  const ids = []; for (let f = 0; f < count; f += step) ids.push(Math.floor(f));
+  const hasDC = !!map.f_dc_0, sy = flipY ? -1 : 1;
+  const raw = [];
+  for (const i of ids) {
+    const b = i * stride, op = rd(dv, b, map.opacity);
+    const a = op == null ? 1 : 1 / (1 + Math.exp(-op)); if (a < .06) continue;
+    const r = hasDC ? .5 + C0 * rd(dv, b, map.f_dc_0) : rd(dv, b, map.red) ?? .7, g = hasDC ? .5 + C0 * rd(dv, b, map.f_dc_1) : rd(dv, b, map.green) ?? .7, bl = hasDC ? .5 + C0 * rd(dv, b, map.f_dc_2) : rd(dv, b, map.blue) ?? .7;
+    const sc = map.scale_0 ? Math.exp(Math.max(rd(dv, b, map.scale_0), rd(dv, b, map.scale_1), rd(dv, b, map.scale_2) ?? -9)) : 0;
+    raw.push(rd(dv, b, map.x), sy * rd(dv, b, map.y), sy * rd(dv, b, map.z), r, g, bl, a, sc);
+  }
+  const n = raw.length / 8; if (!n) throw new Error('El splat está vacío');
+  const pct = (k, q) => { const s = []; for (let i = 0; i < n; i += Math.max(1, Math.floor(n / 20000))) s.push(raw[i * 8 + k]); s.sort((a, b) => a - b); return s[Math.floor(q * (s.length - 1))]; };
+  const X = [pct(0, .02), pct(0, .98)], Y = [pct(1, .02), pct(1, .98)], Zr = [pct(2, .03), pct(2, .97)];
+  const k = 2.1 / Math.max(X[1] - X[0], Y[1] - Y[0], (Zr[1] - Zr[0]) * .9), cx = (X[0] + X[1]) / 2, cy = (Y[0] + Y[1]) / 2, cz = (Zr[0] + Zr[1]) / 2;
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), alpha = new Float32Array(n), near = new Float32Array(n), edge = new Float32Array(n), grad = new Float32Array(n * 2);
+  const zr = (Zr[1] - Zr[0]) * k || 1, base = 2 / 700;
+  for (let i = 0; i < n; i++) {
+    const q = i * 8;
+    pos[i * 3] = (raw[q] - cx) * k; pos[i * 3 + 1] = (raw[q + 1] - cy) * k; pos[i * 3 + 2] = (raw[q + 2] - cz) * k;
+    for (let c = 0; c < 3; c++) col[i * 3 + c] = Math.min(1, Math.max(0, raw[q + 3 + c]));
+    alpha[i] = raw[q + 6]; size[i] = Math.min(.06, Math.max(base, raw[q + 7] * k * 1.2));
+    near[i] = Math.min(1, Math.max(0, pos[i * 3 + 2] / zr + .5)); edge[i] = Math.random() * .6;
+  }
+  buildPoints({ n, pos, col, grad, edge, size, alpha, near });
+  return n;
+}
+async function openPlyFile(file) {
+  say('<b>Leyendo splat…</b>', .3);
+  try { src = { kind: 'ply', buf: await file.arrayBuffer(), name: file.name }; const n = openPLY(src.buf); sceneSize = [2.1, 1.6]; frame(); $('#bFlip').hidden = false; say(`<b>${file.name}</b> · ${n.toLocaleString('es-MX')} gaussianas. Si sale de cabeza, usa “Invertir splat”.`); }
+  catch (e) { say('<b>No pude abrir el .ply:</b> ' + String(e.message).replace(/[<>&]/g, '')); }
+}
+
+/* muestra inicial: bodegón sintético para que la herramienta abra en uso */
+function sample() {
+  const w = 420, h = 300, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#eceeef'); bg.addColorStop(1, '#cfd2d5'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#9b2a36'; g.beginPath(); g.ellipse(210, 215, 175, 48, 0, 0, 7); g.fill();
+  for (let i = 0; i < 90; i++) { g.fillStyle = i % 2 ? '#c96b74' : '#7d1d29'; g.beginPath(); g.arc(60 + (i * 37) % 300, 190 + (i * 13) % 50, 3, 0, 7); g.fill(); }
+  const sg = g.createRadialGradient(185, 140, 8, 205, 160, 80); sg.addColorStop(0, '#fbf7f0'); sg.addColorStop(.6, '#c9a56a'); sg.addColorStop(1, '#3a3027'); g.fillStyle = sg; g.beginPath(); g.ellipse(205, 160, 95, 52, 0, 0, 7); g.fill();
+  const rgb = g.getImageData(0, 0, w, h).data, d = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; let v = .05 + .12 * y / h;
+    const ex = (x - 210) / 175, ey = (y - 215) / 48; if (ex * ex + ey * ey < 1) v = .45 + .25 * (y - 167) / 96;
+    const bx = (x - 205) / 95, by = (y - 160) / 52, r = bx * bx + by * by; if (r < 1) v = Math.max(v, .6 + .35 * Math.sqrt(1 - r));
+    d[i] = v;
+  }
+  fromImage(rgb, blur(d, w, h, 2), w, h);
+}
+
+/* ---------- eventos ---------- */
+$('#fPhoto').onchange = e => { const f = e.target.files[0]; if (f) openPhoto(f); e.target.value = ''; };
+$('#fDepth').onchange = e => { const f = e.target.files[0]; if (f) openDepth(f); e.target.value = ''; };
+$('#fPly').onchange = e => { const f = e.target.files[0]; if (f) openPlyFile(f); e.target.value = ''; };
+$('#dens').onchange = () => { if (src?.kind === 'photo') rebuild(); else if (src?.kind === 'ply') openPLY(src.buf); };
+$('#bFlip').onclick = () => { flipY = !flipY; if (src?.kind === 'ply') openPLY(src.buf); };
+$('#bBox').onclick = e => { vitrina.visible = !vitrina.visible; shadow.visible = vitrina.visible; e.target.textContent = 'Vitrina: ' + (vitrina.visible ? 'sí' : 'no'); };
+let dragN = 0;
+addEventListener('dragenter', e => { e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
+addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dragging'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragN = 0; document.body.classList.remove('dragging'); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.ply$/i.test(f.name)) openPlyFile(f); else openPhoto(f); });
+
+const download = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+let wantPng = false;
+$('#bPng').onclick = () => { wantPng = true; };
+let rec = null;
+function toggleRec() {
+  const b = $('#bRec');
+  if (rec) { rec.stop(); return; }
+  const mime = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+  if (!mime) { say('<b>Este navegador no puede grabar video.</b> Prueba con Chrome o Safari.'); return; }
+  const chunks = []; rec = new MediaRecorder(canvas.captureStream(60), { mimeType: mime, videoBitsPerSecond: 20e6 });
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => { download(new Blob(chunks, { type: mime }), `vitrina-${stamp()}.${mime.includes('mp4') ? 'mp4' : 'webm'}`); rec = null; b.classList.remove('rec'); b.lastChild.textContent = 'Grabar'; };
+  rec.start(); b.classList.add('rec'); b.lastChild.textContent = 'Detener';
+}
+$('#bRec').onclick = toggleRec;
+$('#bSheet').onclick = () => document.body.classList.toggle('sheet');
+canvas.addEventListener('pointerdown', () => document.body.classList.remove('sheet'));
+$('#bClean').onclick = () => document.body.classList.add('clean');
+$('#bRestore').onclick = () => document.body.classList.remove('clean');
+const UP = new THREE.Vector3(0, 1, 0), look = new THREE.Vector2(), lookT = new THREE.Vector2();
+let gyroOn = false, g0 = null;
+const cl = v => Math.max(-1, Math.min(1, v));
+canvas.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons) lookT.set((e.clientX / innerWidth - .5) * 2, (e.clientY / innerHeight - .5) * 2); });
+canvas.addEventListener('pointerleave', () => { if (!gyroOn) lookT.set(0, 0); });
+addEventListener('deviceorientation', e => {
+  if (!gyroOn || e.beta == null) return;
+  if (!g0) g0 = { b: e.beta, g: e.gamma };
+  const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  let gx = e.gamma - g0.g, gy = e.beta - g0.b;
+  if (ang === 90) [gx, gy] = [gy, -gx]; else if (ang === -90 || ang === 270) [gx, gy] = [-gy, gx];
+  lookT.set(cl(gx / 22), cl(gy / 22));
+});
+$('#bGyro').onclick = async e => {
+  try {
+    if (!gyroOn && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw 0; }
+    gyroOn = !gyroOn; g0 = null; if (!gyroOn) lookT.set(0, 0);
+    e.target.textContent = gyroOn ? 'Inclinar: sí' : 'Inclinar';
+    if (gyroOn) say('<b>Inclina el iPhone o iPad</b> para mirar alrededor de la foto.');
+  } catch { say('<b>Sin acceso al giroscopio.</b> Abre la página desde https (por ejemplo GitHub Pages) y permite el movimiento.'); }
+};
+let paused = false;
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('clean');
+  if (e.key === ' ') { paused = !paused; e.preventDefault(); }
+  if (e.key === 'r' || e.key === 'R') toggleRec();
+});
+
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  U.uPx.value = h * renderer.getPixelRatio() * .5 * camera.projectionMatrix.elements[5];
+  U.uMaxPt.value = Math.min(96, renderer.capabilities.maxPointSize || 64) ;
+}
+function frame() { // encuadra la foto completa según la pantalla (vertical u horizontal)
+  const [sw, sh] = sceneSize, vf = THREE.MathUtils.degToRad(camera.fov), hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  const d = Math.max(sh / 2 / Math.tan(vf / 2), sw / 2 / Math.tan(hf / 2)) * 1.15 + .45;
+  controls.target.set(0, 0, 0);
+  camera.position.set(Math.sin(.18) * d, .08 * d, Math.cos(.18) * d);
+  controls.update();
+}
+let lastPortrait = null, viewOff = 0;
+addEventListener('resize', () => { resize(); const pt = innerHeight > innerWidth; if (pt !== lastPortrait) { lastPortrait = pt; frame(); } });
+resize(); lastPortrait = innerHeight > innerWidth;
+if (matchMedia('(pointer:coarse)').matches) $('#dens').value = '512';
+
+sample(); frame();
+const clock = new THREE.Clock(); let t = 0;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), .05); if (!paused) t += dt;
+  const mode = $('#mov').value;
+  controls.autoRotate = mode === 'giro' && Math.abs(V.spin) > .01; controls.autoRotateSpeed = V.spin * 4; controls.update();
+  const camD = camera.position.distanceTo(controls.target);
+  U.uTime.value = t; U.uWave.value = V.wave; U.uCloud.value = V.cloud; U.uDepth.value = V.depth; U.uAper.value = V.aper * .6;
+  U.uFocus.value = camD * (.7 + V.focus * .6); U.uDecay.value = V.decay; U.uFall.value = V.fall; U.uRain.value = V.rain;
+  U.uLight.value = V.light; U.uLang.value = V.lang * Math.PI / 180; U.uHaze.value = V.haze; U.uTone.value = V.tone; U.uCut.value = V.cut;
+  const sheetH = document.body.classList.contains('sheet') ? $('#panel').offsetHeight * .5 : 0;
+  viewOff += (sheetH - viewOff) * .15;
+  if (viewOff > .5) camera.setViewOffset(innerWidth, innerHeight, 0, viewOff, innerWidth, innerHeight); else if (camera.view) camera.clearViewOffset();
+  look.lerp(lookT, .06);
+  let yaw = look.x * -.35, pitch = look.y * .18;
+  if (mode === 'vaiven') { const w = .3 + Math.abs(V.spin) * 1.4; yaw += Math.sin(t * w) * .4; pitch += Math.sin(t * w * .7 + 1) * .07; }
+  const saved = camera.position.clone();
+  if (yaw || pitch) {
+    const off = saved.clone().sub(controls.target).applyAxisAngle(UP, yaw);
+    off.applyAxisAngle(new THREE.Vector3().crossVectors(UP, off).normalize(), pitch);
+    camera.position.copy(controls.target).add(off); camera.lookAt(controls.target);
+  }
+  renderer.render(scene, camera);
+  if (wantPng) { wantPng = false; canvas.toBlob(b => download(b, `vitrina-${stamp()}.png`), 'image/png'); }
+  camera.position.copy(saved); camera.lookAt(controls.target);
+});
+}
+</script>
+</body>
+</html>
