@@ -49,6 +49,20 @@ body.clean .panel,body.clean .bar,body.clean .status{opacity:0;pointer-events:no
 .bar .only-touch{display:none}
 .restore{position:fixed;right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 15px/1 "Instrument Sans",system-ui,sans-serif;display:none;cursor:pointer;opacity:.6}
 body.clean .restore{display:block}
+.bar [hidden]{display:none!important}
+.acts{display:none;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
+.acts button{height:38px;padding:0 13px;border-radius:19px;border:1px solid var(--line);background:#fff;color:var(--ink);font:500 14px/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
+.acts button[hidden]{display:none}
+.recbar{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:10px;padding:5px 5px 5px 14px;border-radius:22px;background:rgba(20,22,25,.8);color:#fff;font:500 14px/1 "Instrument Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;z-index:5;white-space:nowrap}
+.recbar .dot{animation:blink 1s infinite}
+.recbar button{height:34px;padding:0 14px;border-radius:17px;border:0;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
+body.recording .recbar{display:flex}
+body.recording .panel,body.recording .bar,body.recording .status,body.recording .restore{display:none!important}
+body.recording canvas#c{inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);width:min(100vw,177.78vh);height:min(56.25vw,100vh);box-shadow:0 0 0 1px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.14)}
+.done{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:7px 7px 7px 16px;border-radius:24px;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);z-index:6;white-space:nowrap;max-width:calc(100vw - 20px)}
+.done.on{display:flex}
+.done button{height:38px;padding:0 14px;border-radius:19px;border:1px solid var(--line);background:#fff;color:var(--ink);font:500 14px/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
+.done .main{background:var(--ink);color:#fff;border-color:var(--ink)}
 @media(max-width:820px),(pointer:coarse){
  .bar .only-touch{display:inline-flex}
  #fold{display:none}
@@ -64,6 +78,17 @@ body.clean .restore{display:block}
  .status{top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));max-width:none;text-align:left;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:10px;padding:8px 12px;transition:opacity .6s}
  .status.fade{opacity:0;pointer-events:none}
  .drop{display:none!important}
+ .acts{display:flex}
+ .bar .sec{display:none!important}
+ .bar button,.bar label.btn{padding:0 13px}
+}
+@media(pointer:coarse) and (orientation:landscape),(max-height:500px){
+ .panel{top:calc(8px + env(safe-area-inset-top));bottom:calc(56px + env(safe-area-inset-bottom));left:calc(8px + env(safe-area-inset-left));right:auto;width:min(330px,44vw);max-height:none;margin:0}
+ .bar{bottom:calc(6px + env(safe-area-inset-bottom));justify-content:center}
+ .bar button,.bar label.btn{height:36px}
+ .row{height:34px}
+ input[type=range]{height:34px}
+ .status{left:auto;width:min(380px,50vw)}
 }
 @media(prefers-reduced-motion:reduce){.rec .dot{animation:none}}
 </style>
@@ -73,12 +98,15 @@ body.clean .restore{display:block}
 
 <div class="panel" id="panel">
   <h1>Vitrina 3D <button id="fold" aria-expanded="true">ocultar</button></h1>
+  <div class="acts"><button data-click="fDepth">Mapa de profundidad</button><button data-click="fPly">Splat .ply</button><button data-click="bBox" id="aBox">Vitrina: sí</button><button data-click="bFlip" id="aFlip" hidden>Invertir splat</button><button data-click="bGyro" id="aGyro">Inclinar</button><button data-click="bPng">PNG</button></div>
   <div id="rows"></div>
   <div class="sep"></div>
   <div class="row"><label for="dens">densidad</label><span></span>
     <select id="dens"><option value="256">256 px</option><option value="384">384 px</option><option value="512">512 px</option><option value="768" selected>768 px</option><option value="1024">1024 px</option></select></div>
   <div class="row"><label for="mov">movimiento</label><span></span>
     <select id="mov"><option value="vaiven" selected>vaivén</option><option value="giro">giro</option><option value="quieto">quieto</option></select></div>
+  <div class="row"><label for="vres">video</label><span></span>
+    <select id="vres"><option value="1080">1920×1080</option><option value="1440">2560×1440</option><option value="2160">3840×2160 (4K)</option></select></div>
 </div>
 
 <div class="status" id="status"><b>Escena de muestra.</b> Abre o arrastra una foto tuya: se calcula su profundidad y se vuelve volumen.<div class="prog" id="prog"><i></i></div></div>
@@ -86,17 +114,19 @@ body.clean .restore{display:block}
 <div class="bar">
   <button id="bSheet" class="only-touch">Ajustes</button>
   <label class="btn" title="JPG, PNG o WebP">Foto<input type="file" id="fPhoto" accept="image/*"></label>
-  <label class="btn" title="Mapa en grises: blanco = cerca">Mapa de profundidad<input type="file" id="fDepth" accept="image/*"></label>
-  <label class="btn" title="Gaussian splat .ply (por ejemplo, salida de SHARP)">Splat .ply<input type="file" id="fPly" accept=".ply"></label>
-  <button id="bBox">Vitrina: sí</button>
-  <button id="bFlip" hidden>Invertir splat</button>
-  <button id="bGyro" class="only-touch">Inclinar</button>
-  <button id="bPng">PNG</button>
+  <label class="btn sec" title="Mapa en grises: blanco = cerca">Mapa de profundidad<input type="file" id="fDepth" accept="image/*"></label>
+  <label class="btn sec" title="Gaussian splat .ply (por ejemplo, salida de SHARP)">Splat .ply<input type="file" id="fPly" accept=".ply"></label>
+  <button id="bBox" class="sec">Vitrina: sí</button>
+  <button id="bFlip" class="sec" hidden>Invertir splat</button>
+  <button id="bGyro" class="only-touch sec">Inclinar</button>
+  <button id="bPng" class="sec">PNG</button>
   <button id="bClean">Ocultar</button>
   <button id="bRec"><span class="dot"></span>Grabar</button>
 </div>
 <div class="drop">Suelta tu foto o tu .ply</div>
 <button class="restore" id="bRestore" aria-label="Mostrar controles">UI</button>
+<div class="recbar" id="recbar"><span class="dot"></span><span id="rect">00:00</span><span id="recres"></span><button id="bStop">Detener</button></div>
+<div class="done" id="done"><span id="doneTxt">Video listo</span><button class="main" id="bSave">Guardar</button><button id="bDoneX">Cerrar</button></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
@@ -364,7 +394,7 @@ async function openPhoto(file) {
   let img;
   try { img = await createImageBitmap(file); } catch { say('<b>No pude leer esa imagen.</b> Si es HEIC, expórtala como JPG (o ábrela en Safari).'); return; }
   src = { kind: 'photo', img, depthImg: null };
-  $('#bFlip').hidden = true;
+  $('#bFlip').hidden = $('#aFlip').hidden = true;
   rebuild(); frame(); // vista previa con profundidad aproximada mientras llega la real
   say('<b>Vista previa con profundidad aproximada.</b> Preparando el modelo…', .02);
   try {
@@ -430,7 +460,7 @@ function openPLY(buf) {
 }
 async function openPlyFile(file) {
   say('<b>Leyendo splat…</b>', .3);
-  try { src = { kind: 'ply', buf: await file.arrayBuffer(), name: file.name }; const n = openPLY(src.buf); sceneSize = [2.1, 1.6]; frame(); $('#bFlip').hidden = false; say(`<b>${file.name}</b> · ${n.toLocaleString('es-MX')} gaussianas. Si sale de cabeza, usa “Invertir splat”.`); }
+  try { src = { kind: 'ply', buf: await file.arrayBuffer(), name: file.name }; const n = openPLY(src.buf); sceneSize = [2.1, 1.6]; frame(); $('#bFlip').hidden = $('#aFlip').hidden = false; say(`<b>${file.name}</b> · ${n.toLocaleString('es-MX')} gaussianas. Si sale de cabeza, usa “Invertir splat”.`); }
   catch (e) { say('<b>No pude abrir el .ply:</b> ' + String(e.message).replace(/[<>&]/g, '')); }
 }
 
@@ -457,7 +487,7 @@ $('#fDepth').onchange = e => { const f = e.target.files[0]; if (f) openDepth(f);
 $('#fPly').onchange = e => { const f = e.target.files[0]; if (f) openPlyFile(f); e.target.value = ''; };
 $('#dens').onchange = () => { if (src?.kind === 'photo') rebuild(); else if (src?.kind === 'ply') openPLY(src.buf); };
 $('#bFlip').onclick = () => { flipY = !flipY; if (src?.kind === 'ply') openPLY(src.buf); };
-$('#bBox').onclick = e => { vitrina.visible = !vitrina.visible; shadow.visible = vitrina.visible; e.target.textContent = 'Vitrina: ' + (vitrina.visible ? 'sí' : 'no'); };
+$('#bBox').onclick = e => { vitrina.visible = !vitrina.visible; shadow.visible = vitrina.visible; e.target.textContent = $('#aBox').textContent = 'Vitrina: ' + (vitrina.visible ? 'sí' : 'no'); };
 let dragN = 0;
 addEventListener('dragenter', e => { e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
 addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dragging'); } });
@@ -472,13 +502,34 @@ let rec = null;
 function toggleRec() {
   const b = $('#bRec');
   if (rec) { rec.stop(); return; }
-  const mime = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+  const mime = ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
   if (!mime) { say('<b>Este navegador no puede grabar video.</b> Prueba con Chrome o Safari.'); return; }
-  const chunks = []; rec = new MediaRecorder(canvas.captureStream(60), { mimeType: mime, videoBitsPerSecond: 20e6 });
+  // siempre horizontal 16:9 a resolución fija, sin importar cómo sostengas el iPhone
+  const [W, H] = { 1080: [1920, 1080], 1440: [2560, 1440], 2160: [3840, 2160] }[$('#vres').value];
+  const coarse = matchMedia('(pointer:coarse)').matches, fps = coarse ? 30 : 60;
+  preRec = camera.position.clone(); recSize = [W, H];
+  document.body.classList.remove('sheet', 'clean'); document.body.classList.add('recording'); $('#done').classList.remove('on');
+  viewOff.x = viewOff.y = 0; if (camera.view) camera.clearViewOffset();
+  resize(); fitView();
+  $('#recres').textContent = H >= 2160 ? '4K' : H + 'p';
+  const chunks = []; rec = new MediaRecorder(canvas.captureStream(fps), { mimeType: mime, videoBitsPerSecond: H >= 2160 ? 60e6 : H >= 1440 ? 35e6 : 24e6 });
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
-  rec.onstop = () => { download(new Blob(chunks, { type: mime }), `vitrina-${stamp()}.${mime.includes('mp4') ? 'mp4' : 'webm'}`); rec = null; b.classList.remove('rec'); b.lastChild.textContent = 'Grabar'; };
-  rec.start(); b.classList.add('rec'); b.lastChild.textContent = 'Detener';
+  rec.onstop = () => {
+    const type = mime.split(';')[0], name = `vitrina-${stamp()}-${W}x${H}.${type.includes('mp4') ? 'mp4' : 'webm'}`, blob = new Blob(chunks, { type });
+    rec = null; recSize = null; document.body.classList.remove('recording'); b.classList.remove('rec'); b.lastChild.textContent = 'Grabar';
+    resize(); camera.position.copy(preRec); controls.update();
+    const file = new File([blob], name, { type });
+    if (coarse && navigator.canShare && navigator.canShare({ files: [file] })) { lastVideo = file; $('#doneTxt').textContent = `Video listo · ${W}×${H}`; $('#done').classList.add('on'); }
+    else download(blob, name);
+  };
+  recT0 = performance.now(); rec.start(1000); b.classList.add('rec'); b.lastChild.textContent = 'Detener';
 }
+let recSize = null, preRec = null, recT0 = 0, lastVideo = null;
+$('#bStop').onclick = toggleRec;
+$('#bSave').onclick = () => { if (lastVideo) navigator.share({ files: [lastVideo] }).then(() => $('#done').classList.remove('on')).catch(() => {}); };
+$('#bDoneX').onclick = () => $('#done').classList.remove('on');
+for (const a of document.querySelectorAll('.acts [data-click]')) a.onclick = () => document.getElementById(a.dataset.click).click();
+if (!matchMedia('(pointer:coarse)').matches) $('#vres').value = '2160';
 $('#bRec').onclick = toggleRec;
 $('#bSheet').onclick = () => document.body.classList.toggle('sheet');
 canvas.addEventListener('pointerdown', () => document.body.classList.remove('sheet'));
@@ -501,7 +552,7 @@ $('#bGyro').onclick = async e => {
   try {
     if (!gyroOn && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') throw 0; }
     gyroOn = !gyroOn; g0 = null; if (!gyroOn) lookT.set(0, 0);
-    e.target.textContent = gyroOn ? 'Inclinar: sí' : 'Inclinar';
+    e.target.textContent = $('#aGyro').textContent = gyroOn ? 'Inclinar: sí' : 'Inclinar';
     if (gyroOn) say('<b>Inclina el iPhone o iPad</b> para mirar alrededor de la foto.');
   } catch { say('<b>Sin acceso al giroscopio.</b> Abre la página desde https (por ejemplo GitHub Pages) y permite el movimiento.'); }
 };
@@ -514,8 +565,10 @@ addEventListener('keydown', e => {
 });
 
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  if (recSize) { renderer.setPixelRatio(1); renderer.setSize(recSize[0], recSize[1], false); }
+  else { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); }
+  const h = renderer.domElement.height / renderer.getPixelRatio();
+  camera.aspect = renderer.domElement.width / renderer.domElement.height; camera.updateProjectionMatrix();
   U.uPx.value = h * renderer.getPixelRatio() * .5 * camera.projectionMatrix.elements[5];
   U.uMaxPt.value = Math.min(96, renderer.capabilities.maxPointSize || 64) ;
 }
@@ -526,8 +579,14 @@ function frame() { // encuadra la foto completa según la pantalla (vertical u h
   camera.position.set(Math.sin(.18) * d, .08 * d, Math.cos(.18) * d);
   controls.update();
 }
-let lastPortrait = null, viewOff = 0;
-addEventListener('resize', () => { resize(); const pt = innerHeight > innerWidth; if (pt !== lastPortrait) { lastPortrait = pt; frame(); } });
+function fitView() { // misma dirección de cámara, distancia para que entre la foto completa
+  const [sw, sh] = sceneSize, vf = THREE.MathUtils.degToRad(camera.fov), hf = 2 * Math.atan(Math.tan(vf / 2) * camera.aspect);
+  const d = Math.max(sh / 2 / Math.tan(vf / 2), sw / 2 / Math.tan(hf / 2)) * 1.15 + .45;
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, d); controls.update();
+}
+let lastPortrait = null, viewOff = { x: 0, y: 0 };
+addEventListener('resize', () => { resize(); const pt = innerHeight > innerWidth; if (pt !== lastPortrait) { lastPortrait = pt; if (!recSize) frame(); } });
 resize(); lastPortrait = innerHeight > innerWidth;
 if (matchMedia('(pointer:coarse)').matches) $('#dens').value = '512';
 
@@ -541,9 +600,11 @@ renderer.setAnimationLoop(() => {
   U.uTime.value = t; U.uWave.value = V.wave; U.uCloud.value = V.cloud; U.uDepth.value = V.depth; U.uAper.value = V.aper * .6;
   U.uFocus.value = camD * (.7 + V.focus * .6); U.uDecay.value = V.decay; U.uFall.value = V.fall; U.uRain.value = V.rain;
   U.uLight.value = V.light; U.uLang.value = V.lang * Math.PI / 180; U.uHaze.value = V.haze; U.uTone.value = V.tone; U.uCut.value = V.cut;
-  const sheetH = document.body.classList.contains('sheet') ? $('#panel').offsetHeight * .5 : 0;
-  viewOff += (sheetH - viewOff) * .15;
-  if (viewOff > .5) camera.setViewOffset(innerWidth, innerHeight, 0, viewOff, innerWidth, innerHeight); else if (camera.view) camera.clearViewOffset();
+  let ox = 0, oy = 0;
+  if (!recSize && document.body.classList.contains('sheet')) { const r = $('#panel').getBoundingClientRect(); if (r.width < innerWidth * .6) ox = -r.right / 2; else oy = (innerHeight - r.top) / 2; }
+  viewOff.x += (ox - viewOff.x) * .15; viewOff.y += (oy - viewOff.y) * .15;
+  if (Math.abs(viewOff.x) + Math.abs(viewOff.y) > .5) camera.setViewOffset(innerWidth, innerHeight, viewOff.x, viewOff.y, innerWidth, innerHeight); else if (camera.view && camera.view.enabled) camera.clearViewOffset();
+  if (rec) { const sec = Math.floor((performance.now() - recT0) / 1000); $('#rect').textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); }
   look.lerp(lookT, .06);
   let yaw = look.x * -.35, pitch = look.y * .18;
   if (mode === 'vaiven') { const w = .3 + Math.abs(V.spin) * 1.4; yaw += Math.sin(t * w) * .4; pitch += Math.sin(t * w * .7 + 1) * .07; }
