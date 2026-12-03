@@ -157,9 +157,12 @@ const P = [
 const V = {};
 $('#rows').innerHTML = P.map(([k, l, mn, mx, d]) =>
   `<div class="row"><label for="s_${k}">${l}</label><output id="o_${k}"></output><input type="range" id="s_${k}" min="${mn}" max="${mx}" step="${(mx - mn) / 200}" value="${d}"></div>`).join('');
+const MOBILE = matchMedia('(pointer:coarse)').matches, PHONE = MOBILE && Math.min(screen.width, screen.height) < 600;
+let saved = {}; try { saved = JSON.parse(localStorage.getItem('vitrina3d.v') || '{}'); } catch {}
 for (const [k, , mn, mx, , dec] of P) {
   const s = $('#s_' + k), o = $('#o_' + k);
-  const upd = () => { V[k] = +s.value; o.textContent = V[k].toFixed(dec); s.style.setProperty('--p', ((V[k] - mn) / (mx - mn) * 100) + '%'); };
+  if (k in saved) s.value = saved[k];
+  const upd = () => { V[k] = +s.value; o.textContent = V[k].toFixed(dec); s.style.setProperty('--p', ((V[k] - mn) / (mx - mn) * 100) + '%'); try { localStorage.setItem('vitrina3d.v', JSON.stringify(V)); } catch {} };
   s.addEventListener('input', upd); upd();
 }
 $('#fold').onclick = e => { const r = $('#rows'), open = r.style.display !== 'none'; r.style.display = open ? 'none' : ''; e.target.textContent = open ? 'mostrar' : 'ocultar'; e.target.setAttribute('aria-expanded', !open); };
@@ -170,6 +173,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDraw
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const BG = new THREE.Color('#dfe1e3');
 renderer.setClearColor(BG, 1);
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); say('<b>El sistema liberó la memoria gráfica.</b> Recuperando…'); });
+canvas.addEventListener('webglcontextrestored', () => say('<b>Listo.</b>'));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
 camera.position.set(2.4, 0.75, 4.6);
@@ -344,7 +349,8 @@ function crispDepth(d, w, h) { // quita píxeles voladores: en un borde cada pun
   }
   return o;
 }
-function sampleTo(img, w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; }
+const scratch = document.createElement('canvas');
+function sampleTo(img, w, h) { const c = scratch; c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; }
 function dims(iw, ih) { const N = +$('#dens').value, k = N / Math.max(iw, ih); return [Math.max(8, Math.round(iw * k)), Math.max(8, Math.round(ih * k))]; }
 
 function rebuild() {
@@ -369,9 +375,11 @@ async function getEstimator() {
   if (estimator) return estimator;
   const { pipeline, env, RawImage } = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
   env.allowLocalModels = false; RawImageCls = RawImage;
+  try { env.backends.onnx.wasm.numThreads = 1; } catch {}
   const files = {};
   const progress_callback = e => { if (e.status === 'progress' && e.total) { files[e.file] = [e.loaded, e.total]; const v = Object.values(files), L = v.reduce((s, x) => s + x[0], 0), T = v.reduce((s, x) => s + x[1], 0); say(`<b>Descargando modelo de profundidad</b> (solo la primera vez) · ${(L / 1048576).toFixed(0)} / ${(T / 1048576).toFixed(0)} MB`, L / T); } };
-  try { estimator = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'webgpu', dtype: 'fp32', progress_callback }); }
+  if (MOBILE) estimator = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'wasm', dtype: 'q8', progress_callback }); // ~27 MB en vez de ~100 MB
+  else try { estimator = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'webgpu', dtype: 'fp32', progress_callback }); }
   catch { estimator = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small', { device: 'wasm', dtype: 'q8', progress_callback }); }
   return estimator;
 }
@@ -386,13 +394,36 @@ async function depthFromModel(file, img) {
     const [ph, pw] = pd.dims.slice(-2), f = Float32Array.from(pd.data);
     let mn = Infinity, mx = -Infinity; for (const v of f) { if (v < mn) mn = v; if (v > mx) mx = v; }
     for (let i = 0; i < f.length; i++) f[i] = (f[i] - mn) / (mx - mn || 1);
+    cv.width = cv.height = 0;
+    if (MOBILE) { try { await est.dispose(); } catch {} estimator = null; } // libera memoria; el modelo queda en caché del navegador
     return { w: pw, h: ph, f };
   }
 }
 
+const DB = {
+  open: () => new Promise((res, rej) => { const r = indexedDB.open('vitrina3d', 1); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }),
+  put: async (k, v) => { const db = await DB.open(); return new Promise((res, rej) => { const t = db.transaction('s', 'readwrite'); t.objectStore('s').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
+  get: async k => { const db = await DB.open(); return new Promise((res, rej) => { const q = db.transaction('s').objectStore('s').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+};
+function saveLast(name) {
+  try { src.img.toBlob(b => { if (b) DB.put('last', { name, blob: b, depth: src.depthF }).catch(() => {}); }, 'image/jpeg', .92); } catch {}
+}
+async function restoreLast() {
+  try {
+    const r = await DB.get('last'); if (!r || !r.blob || src) return;
+    const bm = await createImageBitmap(r.blob), c = document.createElement('canvas');
+    c.width = bm.width; c.height = bm.height; c.getContext('2d').drawImage(bm, 0, 0); bm.close && bm.close();
+    src = { kind: 'photo', img: c, depthImg: null, depthF: r.depth };
+    rebuild(); frame();
+    say(`<b>${String(r.name).replace(/[<>&]/g, '')}</b> · tu última foto, recuperada.`);
+  } catch {}
+}
 async function openPhoto(file) {
   let img;
   try { img = await createImageBitmap(file); } catch { say('<b>No pude leer esa imagen.</b> Si es HEIC, expórtala como JPG (o ábrela en Safari).'); return; }
+  { const cap = MOBILE ? 1600 : 4096, k = Math.min(1, cap / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    img.close && img.close(); img = c; }
   src = { kind: 'photo', img, depthImg: null };
   $('#bFlip').hidden = $('#aFlip').hidden = true;
   rebuild(); frame(); // vista previa con profundidad aproximada mientras llega la real
@@ -400,6 +431,7 @@ async function openPhoto(file) {
   try {
     src.depthF = await depthFromModel(file, img);
     rebuild();
+    saveLast(file.name);
     say(`<b>${file.name}</b> · profundidad real (Depth Anything V2). ${matchMedia('(pointer:coarse)').matches ? 'Arrastra para girar, pellizca para acercar.' : 'Gira con el mouse, rueda para acercar.'}`);
   } catch (e) {
     console.warn(e);
@@ -588,9 +620,9 @@ function fitView() { // misma dirección de cámara, distancia para que entre la
 let lastPortrait = null, viewOff = { x: 0, y: 0 };
 addEventListener('resize', () => { resize(); const pt = innerHeight > innerWidth; if (pt !== lastPortrait) { lastPortrait = pt; if (!recSize) frame(); } });
 resize(); lastPortrait = innerHeight > innerWidth;
-if (matchMedia('(pointer:coarse)').matches) $('#dens').value = '512';
+if (MOBILE) $('#dens').value = PHONE ? '384' : '512';
 
-sample(); frame();
+sample(); frame(); restoreLast();
 const clock = new THREE.Clock(); let t = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), .05); if (!paused) t += dt;
