@@ -59,6 +59,7 @@ body.clean .restore{display:block}
 body.recording .recbar{display:flex}
 body.recording .panel,body.recording .bar,body.recording .status,body.recording .restore{display:none!important}
 body.recording canvas#c{inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);width:min(100vw,177.78vh);height:min(56.25vw,100vh);box-shadow:0 0 0 1px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.14)}
+body.recording.vert canvas#c{width:min(100vw,56.25vh);height:min(177.78vw,100vh)}
 .done{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:7px 7px 7px 16px;border-radius:24px;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);z-index:6;white-space:nowrap;max-width:calc(100vw - 20px)}
 .done.on{display:flex}
 .done button{height:38px;padding:0 14px;border-radius:19px;border:1px solid var(--line);background:#fff;color:var(--ink);font:500 14px/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
@@ -106,7 +107,9 @@ body.recording canvas#c{inset:auto;top:50%;left:50%;transform:translate(-50%,-50
   <div class="row"><label for="mov">movimiento</label><span></span>
     <select id="mov"><option value="vaiven" selected>vaivén</option><option value="giro">giro</option><option value="quieto">quieto</option></select></div>
   <div class="row"><label for="vres">video</label><span></span>
-    <select id="vres"><option value="1080">1920×1080</option><option value="1440">2560×1440</option><option value="2160">3840×2160 (4K)</option></select></div>
+    <select id="vres"><option value="1080">1080p</option><option value="1440">1440p</option><option value="2160">4K</option></select></div>
+  <div class="row"><label for="vfmt">formato</label><span></span>
+    <select id="vfmt"><option value="h">horizontal 16:9</option><option value="v">vertical 9:16</option></select></div>
 </div>
 
 <div class="status" id="status"><b>Escena de muestra.</b> Abre o arrastra una foto tuya: se calcula su profundidad y se vuelve volumen.<div class="prog" id="prog"><i></i></div></div>
@@ -537,14 +540,15 @@ function toggleRec() {
   const mime = ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
   if (!mime) { say('<b>Este navegador no puede grabar video.</b> Prueba con Chrome o Safari.'); return; }
   // siempre horizontal 16:9 a resolución fija, sin importar cómo sostengas el iPhone
-  const [W, H] = { 1080: [1920, 1080], 1440: [2560, 1440], 2160: [3840, 2160] }[$('#vres').value];
+  const vert = $('#vfmt').value === 'v', [L, S] = { 1080: [1920, 1080], 1440: [2560, 1440], 2160: [3840, 2160] }[$('#vres').value], [W, H] = vert ? [S, L] : [L, S];
+  document.body.classList.toggle('vert', vert);
   const coarse = matchMedia('(pointer:coarse)').matches, fps = coarse ? 30 : 60;
   preRec = camera.position.clone(); recSize = [W, H];
   document.body.classList.remove('sheet', 'clean'); document.body.classList.add('recording'); $('#done').classList.remove('on');
   viewOff.x = viewOff.y = 0; if (camera.view) camera.clearViewOffset();
   resize(); fitView();
-  $('#recres').textContent = H >= 2160 ? '4K' : H + 'p';
-  const chunks = []; rec = new MediaRecorder(canvas.captureStream(fps), { mimeType: mime, videoBitsPerSecond: H >= 2160 ? 60e6 : H >= 1440 ? 35e6 : 24e6 });
+  $('#recres').textContent = (S >= 2160 ? '4K' : S + 'p') + (vert ? ' · vertical' : '');
+  const chunks = []; rec = new MediaRecorder(canvas.captureStream(fps), { mimeType: mime, videoBitsPerSecond: S >= 2160 ? 60e6 : S >= 1440 ? 35e6 : 24e6 });
   rec.ondataavailable = e => e.data.size && chunks.push(e.data);
   rec.onstop = () => {
     const type = mime.split(';')[0], name = `vitrina-${stamp()}-${W}x${H}.${type.includes('mp4') ? 'mp4' : 'webm'}`, blob = new Blob(chunks, { type });
@@ -562,6 +566,8 @@ $('#bSave').onclick = () => { if (lastVideo) navigator.share({ files: [lastVideo
 $('#bDoneX').onclick = () => $('#done').classList.remove('on');
 for (const a of document.querySelectorAll('.acts [data-click]')) a.onclick = () => document.getElementById(a.dataset.click).click();
 if (!matchMedia('(pointer:coarse)').matches) $('#vres').value = '2160';
+try { const r = JSON.parse(localStorage.getItem('vitrina3d.rec') || '{}'); if (r.res) $('#vres').value = r.res; if (r.fmt) $('#vfmt').value = r.fmt; } catch {}
+for (const id of ['vres', 'vfmt']) $('#' + id).addEventListener('change', () => { try { localStorage.setItem('vitrina3d.rec', JSON.stringify({ res: $('#vres').value, fmt: $('#vfmt').value })); } catch {} });
 $('#bRec').onclick = toggleRec;
 $('#bSheet').onclick = () => document.body.classList.toggle('sheet');
 canvas.addEventListener('pointerdown', () => document.body.classList.remove('sheet'));

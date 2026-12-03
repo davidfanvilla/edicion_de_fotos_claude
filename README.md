@@ -7,7 +7,7 @@ Tus fotos convertidas en volumen de partículas dentro de una caja de vidrio, co
 - Abre o arrastra una foto (JPG, PNG, WebP; HEIC en Safari). La primera vez descarga el modelo de profundidad (~100 MB) y queda guardado.
 - También acepta tu propio mapa de profundidad (blanco = cerca) y gaussian splats `.ply` (por ejemplo, de SHARP de Apple).
 - En iPhone/iPad: **Ajustes** abre los controles, **Inclinar** mueve el volumen con el giroscopio, **Ocultar** deja la imagen limpia.
-- **Grabar** siempre graba en horizontal 16:9 (1920×1080, 2560×1440 o 4K, en Ajustes → video), aunque sostengas el iPhone en vertical. Lo que ves en el recuadro es lo que se graba, sin menús. En iPhone/iPad, al terminar, **Guardar** lo manda a Fotos.
+- **Grabar** graba en horizontal 16:9 o vertical 9:16 (Ajustes → formato) a 1080p, 1440p o 4K (Ajustes → video), sin importar cómo sostengas el iPhone. Lo que ves en el recuadro es lo que se graba, sin menús. En iPhone/iPad, al terminar, **Guardar** lo manda a Fotos.
 - En Mac: **H** oculta la interfaz, **espacio** pausa, **R** graba video.
 
 Hecho con Three.js y Transformers.js.
