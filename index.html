@@ -57,9 +57,8 @@ body.clean .restore{display:block}
 .recbar .dot{animation:blink 1s infinite}
 .recbar button{height:34px;padding:0 14px;border-radius:17px;border:0;background:var(--acc);color:#fff;font:inherit;cursor:pointer}
 body.recording .recbar{display:flex}
-body.recording .panel,body.recording .bar,body.recording .status,body.recording .restore{display:none!important}
-body.recording canvas#c{inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);width:min(100vw,177.78vh);height:min(56.25vw,100vh);box-shadow:0 0 0 1px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.14)}
-body.recording.vert canvas#c{width:min(100vw,56.25vh);height:min(177.78vw,100vh)}
+body.recording .status,body.recording #bRec{display:none!important}
+body.recording canvas#c{inset:auto;box-shadow:0 0 0 1px rgba(0,0,0,.12),0 18px 50px rgba(0,0,0,.14)}
 .done{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:7px 7px 7px 16px;border-radius:24px;background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);z-index:6;white-space:nowrap;max-width:calc(100vw - 20px)}
 .done.on{display:flex}
 .done button{height:38px;padding:0 14px;border-radius:19px;border:1px solid var(--line);background:#fff;color:var(--ink);font:500 14px/1 "Instrument Sans",system-ui,sans-serif;cursor:pointer}
@@ -544,7 +543,7 @@ function toggleRec() {
   document.body.classList.toggle('vert', vert);
   const coarse = matchMedia('(pointer:coarse)').matches, fps = coarse ? 30 : 60;
   preRec = camera.position.clone(); recSize = [W, H];
-  document.body.classList.remove('sheet', 'clean'); document.body.classList.add('recording'); $('#done').classList.remove('on');
+  document.body.classList.add('recording'); $('#vres').disabled = $('#vfmt').disabled = true; $('#done').classList.remove('on');
   viewOff.x = viewOff.y = 0; if (camera.view) camera.clearViewOffset();
   resize(); fitView();
   $('#recres').textContent = (S >= 2160 ? '4K' : S + 'p') + (vert ? ' · vertical' : '');
@@ -553,6 +552,8 @@ function toggleRec() {
   rec.onstop = () => {
     const type = mime.split(';')[0], name = `vitrina-${stamp()}-${W}x${H}.${type.includes('mp4') ? 'mp4' : 'webm'}`, blob = new Blob(chunks, { type });
     rec = null; recSize = null; document.body.classList.remove('recording'); b.classList.remove('rec'); b.lastChild.textContent = 'Grabar';
+    for (const k of ['left', 'top', 'width', 'height']) canvas.style.removeProperty(k);
+    $('#recbar').style.removeProperty('left'); $('#vres').disabled = $('#vfmt').disabled = false;
     resize(); camera.position.copy(preRec); controls.update();
     const file = new File([blob], name, { type });
     if (coarse && navigator.canShare && navigator.canShare({ files: [file] })) { lastVideo = file; $('#doneTxt').textContent = `Video listo · ${W}×${H}`; $('#done').classList.add('on'); }
@@ -570,7 +571,19 @@ try { const r = JSON.parse(localStorage.getItem('vitrina3d.rec') || '{}'); if (r
 for (const id of ['vres', 'vfmt']) $('#' + id).addEventListener('change', () => { try { localStorage.setItem('vitrina3d.rec', JSON.stringify({ res: $('#vres').value, fmt: $('#vfmt').value })); } catch {} });
 $('#bRec').onclick = toggleRec;
 $('#bSheet').onclick = () => document.body.classList.toggle('sheet');
-canvas.addEventListener('pointerdown', () => document.body.classList.remove('sheet'));
+canvas.addEventListener('pointerdown', () => { if (!recSize) document.body.classList.remove('sheet'); });
+function placePreview() { // el recuadro de grabación ocupa el espacio que dejan libre el panel y la barra
+  const ratio = recSize[0] / recSize[1], vis = el => el && getComputedStyle(el).display !== 'none' && getComputedStyle(el).opacity !== '0';
+  let x0 = 8, y0 = 8, x1 = innerWidth - 8, y1 = innerHeight - 8;
+  const p = $('#panel');
+  if (vis(p)) { const q = p.getBoundingClientRect(); if (q.width < innerWidth * .6) x0 = Math.max(x0, q.right + 8); else y1 = Math.min(y1, q.top - 8); }
+  const rb = $('#recbar'); rb.style.left = ((x0 + x1) / 2) + 'px'; y0 = rb.getBoundingClientRect().bottom + 8;
+  const bar = document.querySelector('.bar');
+  if (vis(bar)) { let top = Infinity; for (const c of bar.children) if (vis(c)) top = Math.min(top, c.getBoundingClientRect().top); if (top < Infinity) y1 = Math.min(y1, top - 8); }
+  let w = Math.max(40, x1 - x0), h = Math.max(40, y1 - y0);
+  if (w / h > ratio) w = h * ratio; else h = w / ratio;
+  const st = canvas.style; st.left = (x0 + (x1 - x0 - w) / 2) + 'px'; st.top = (y0 + (y1 - y0 - h) / 2) + 'px'; st.width = w + 'px'; st.height = h + 'px';
+}
 $('#bClean').onclick = () => document.body.classList.add('clean');
 $('#bRestore').onclick = () => document.body.classList.remove('clean');
 const UP = new THREE.Vector3(0, 1, 0), look = new THREE.Vector2(), lookT = new THREE.Vector2();
@@ -652,6 +665,7 @@ renderer.setAnimationLoop(() => {
     off.applyAxisAngle(new THREE.Vector3().crossVectors(UP, off).normalize(), pitch);
     camera.position.copy(controls.target).add(off); camera.lookAt(controls.target);
   }
+  if (recSize) placePreview();
   renderer.render(scene, camera);
   if (wantPng) { wantPng = false; canvas.toBlob(b => download(b, `vitrina-${stamp()}.png`), 'image/png'); }
   camera.position.copy(saved); camera.lookAt(controls.target);
